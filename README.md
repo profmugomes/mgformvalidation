@@ -1,4 +1,8 @@
 # MGFormValidation
+
+> [!NOTE]
+> This repository has been migrated to Codeberg, please see: https://codeberg.org/bluice/mgformvalidation
+> 
 Validação de Formulário em PHP sem redirecionamento para POST e GET.
 
 ---
