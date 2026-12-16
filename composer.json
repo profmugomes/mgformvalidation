@@ -1,16 +1,16 @@
 {
-    "name": "mugomes/mgformvalidation",
-    "version": "1.0.0",
+    "name": "profmugomes/mgformvalidation",
+    "version": "1.0.1",
     "authors": [
         {
-            "name": "Murilo Gomes Julio",
-            "email": "mugomesoficial@gmail.com",
-            "homepage": "https://mugomes.github.io"
+            "name": "Murilo Gomes",
+            "email": "profmugomes@gmail.com",
+            "homepage": "https://profmugomes.com.br"
         }
     ],
     "license": "LGPL-2.1-only",
     "_comment": [
-        "Copyright (C) 2026 Murilo Gomes Julio"
+        "Copyright (C) 2026 Murilo Gomes <profmugomes@gmail.com>"
     ],
     "require": {
         "php": ">=8.4.0"
