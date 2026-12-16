@@ -9,7 +9,7 @@ Validação de Formulário em PHP sem redirecionamento para POST e GET.
 ### Via Composer (recomendado)
 
 ```bash
-composer require mugomes/mgformvalidation
+composer require profmugomes/mgformvalidation
 ```
 
 ### Manual
@@ -69,8 +69,7 @@ echo mgformvalidation::scripts();
 
 ## 💙 Apoie
 
-- GitHub: https://github.com/sponsors/mugomes
-- More: https://mugomes.github.io/apoie.html
+- GitHub: https://github.com/sponsors/profmugomes
 
 ## 👤 Autor
 
