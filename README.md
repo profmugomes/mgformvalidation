@@ -1,10 +1,5 @@
 # MGFormValidation
 
-<!-- Badge opcional para deixar claro visualmente -->
-![Status](https://img.shields.io/badge/status-arquivado--archived-red.svg)
-
-> **Aviso importante:** Está biblioteca foi **oficialmente arquivada** e não receberá mais atualizações, correções de bugs ou suporte para novas versões.
-
 Validação de Formulário em PHP sem redirecionamento para POST e GET.
 
 ---
