@@ -1,8 +1,8 @@
 <?php
-// Copyright (C) 2026 Murilo Gomes Julio
+// Copyright (C) 2026 Murilo Gomes <profmugomes.com.br>
 // SPDX-License-Identifier: LGPL-2.1-only
 //
-// Site: https://mugomes.github.io
+// Site: https://profmugomes.com.br
 
 namespace MGFormValidation;
 
