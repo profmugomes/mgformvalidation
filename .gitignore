@@ -1,8 +1,6 @@
-# composer
+# folders
 vendor/
-composer.lock
+exemplo/
 
-# test
-error.log
-teste.js
-index.php
+# files
+composer.lock
