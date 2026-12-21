@@ -1,8 +1,8 @@
 <?php
-// Copyright (C) 2026 Murilo Gomes <profmugomes.com.br>
-// SPDX-License-Identifier: LGPL-2.1-only
-//
-// Site: https://profmugomes.com.br
+// Copyright (c) 2024-2026 Murilo Gomes <profmugomes.com.br>. All Rights Reserved. (https://profmugomes.com.br)
+
+// Licensed under the PolyForm Perimeter License 1.0.1.
+// See LICENSE.md for details.
 
 namespace MGFormValidation;
 
@@ -14,6 +14,9 @@ class mgformvalidation
 
     public const METHOD_POST = 'POST';
     public const METHOD_GET = 'GET';
+    
+    private static bool $bShowError = false;
+    private static bool $bJsonSuccessHTML = false;
 
     public function __construct(string|array $data = self::METHOD_POST)
     {
@@ -37,6 +40,12 @@ class mgformvalidation
         }
 
         $txt .= 'method="' . $method . '" action="' . $action . '" data-mgformvalidation>';
+        
+        if (empty($_SESSION['__token'])) {
+            $_SESSION['__token'] = bin2hex(random_bytes(32));
+        }
+        
+        $txt .= sprintf('<input name="__token" type="hidden" value="%s">', $_SESSION['__token']);
 
         return $txt;
     }
@@ -156,11 +165,11 @@ class mgformvalidation
     public function json(): void
     {
         header('Content-Type: application/json; charset=utf-8');
-
+                
         if (isset($this->data['_mgformvalidation_field'])) {
             $this->check($this->data['_mgformvalidation_field']);
         }
-
+        
         if (!$this->validate()) {
             echo json_encode([
                 'errors' => $this->errors()
@@ -171,12 +180,34 @@ class mgformvalidation
 
     public function success(callable $function): void
     {
-        $function();
+        $sToken = filter_input(INPUT_POST, '__token');
+        
+        if (isset($_SESSION['__token']) && hash_equals($_SESSION['__token'], $sToken)) {
+            session_regenerate_id(true);
+            
+            $function();
+        } else {
+            echo json_encode([
+                'errors' => 'Não foi possível enviar os dados do formulário!'
+            ], JSON_UNESCAPED_UNICODE);
+        }
+        
         exit;
+    }
+    
+    public static function jsonSuccessHTML(): void {
+        self::$bJsonSuccessHTML = true;
+    }
+    
+    public static function showError():void {
+        self::$bShowError = true;
     }
 
     public static function scripts(): string
     {
+        $sError = (self::$bShowError) ? ' + e' : '';
+        $sSuccess = (self::$bJsonSuccessHTML) ? 'innerHTML' : 'innerText';
+        
         return <<<HTML
         <script>
         document.addEventListener('DOMContentLoaded', function () {
@@ -254,7 +285,7 @@ class mgformvalidation
                         }
 
                         if (json.success && success) {
-                            success.innerText = json.success;
+                            success.{$sSuccess} = json.success;
                             form.reset();
 
                             form.querySelectorAll('[data-error]').forEach(function (el) {
@@ -263,7 +294,7 @@ class mgformvalidation
                         }
                     } catch (e) {
                         if (success) {
-                            success.innerText = 'Erro ao processar requisição.';
+                            success.innerText = 'Erro ao processar requisição.'$sError;
                         }
                     }
                 });
