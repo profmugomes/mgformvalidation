@@ -1,16 +1,17 @@
 {
     "name": "profmugomes/mgformvalidation",
-    "version": "1.0.2",
+    "version": "2.0.0",
     "authors": [
         {
             "name": "Murilo Gomes",
             "email": "profmugomes@gmail.com",
-            "homepage": "https://profmugomes.com.br"
+            "homepage": "https://www.profmugomes.com.br"
         }
     ],
-    "license": "LGPL-2.1-only",
+    "license": "proprietary",
     "_comment": [
-        "Copyright (C) 2026 Murilo Gomes <profmugomes@gmail.com>"
+        "PolyForm Perimeter License 1.0.1",
+        "Copyright (C) 2026 Murilo Gomes <profmugomes.com.br>"
     ],
     "require": {
         "php": ">=8.4.0"
