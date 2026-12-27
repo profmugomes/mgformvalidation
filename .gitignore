@@ -3,12 +3,12 @@ vendor/
 exemplo/
 .playwright-mcp/
 tests/
+.phpunit.cache/
+coverage/
 
 # files
 composer.lock
-
-# phpunit
 .phpunit.result.cache
-.phpunit.cache/
 phpunit.xml
-coverage/
+
+
