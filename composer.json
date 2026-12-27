@@ -15,7 +15,10 @@
     ],
     "require": {
         "php": ">=8.4.0",
-        "ext-mbstring": "*"
+        "ext-filter": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-session": "*"
     },
     "autoload": {
         "psr-4": {
