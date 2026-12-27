@@ -1,5 +1,7 @@
 <?php
-// Copyright (c) 2024-2026 Murilo Gomes <profmugomes.com.br>. All Rights Reserved. (https://profmugomes.com.br)
+declare(strict_types=1);
+
+// Copyright (c) 2024-2026 Murilo Gomes <profmugomes.com.br>. All Rights Reserved.
 
 // Licensed under the PolyForm Perimeter License 1.0.1.
 // See LICENSE.md for details.
@@ -12,9 +14,14 @@ class mgformvalidation
     private array $rules = [];
     private array $errors = [];
 
+    private int $rateLimitMax = 0;
+    private int $rateLimitWindow = 60;
+    private bool $rateLimitChecked = false;
+
     public const METHOD_POST = 'POST';
     public const METHOD_GET = 'GET';
-    
+    public const TOKEN_TTL = 7200;
+
     private static bool $bShowError = false;
     private static bool $bJsonSuccessHTML = false;
 
@@ -23,8 +30,13 @@ class mgformvalidation
         if (is_array($data)) {
             $this->data = $data;
         } else {
-            $this->data = ($data === self::METHOD_POST) ? $_POST : $_GET;
+            $this->data = (strtoupper($data) === self::METHOD_POST) ? $_POST : $_GET;
         }
+    }
+
+    private static function e(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     public static function form(string $method, string $action, string $id = '', string $name = ''): string
@@ -32,32 +44,39 @@ class mgformvalidation
         $txt = '<form ';
 
         if (!empty($id)) {
-            $txt .= 'id="' . $id . '" ';
+            $txt .= 'id="' . self::e($id) . '" ';
         }
 
         if (!empty($name)) {
-            $txt .= 'name="' . $name . '" ';
+            $txt .= 'name="' . self::e($name) . '" ';
         }
 
-        $txt .= 'method="' . $method . '" action="' . $action . '" data-mgformvalidation>';
-        
-        if (empty($_SESSION['__token'])) {
+        $txt .= 'method="' . self::e($method) . '" action="' . self::e($action) . '" data-mgformvalidation>';
+
+        if (!isset($_SESSION['__token'])
+            || !is_string($_SESSION['__token'])
+            || $_SESSION['__token'] === ''
+            || !isset($_SESSION['__token_time'])
+            || !is_int($_SESSION['__token_time'])
+            || (time() - $_SESSION['__token_time']) < 0
+            || (time() - $_SESSION['__token_time']) > self::TOKEN_TTL) {
             $_SESSION['__token'] = bin2hex(random_bytes(32));
+            $_SESSION['__token_time'] = time();
         }
-        
-        $txt .= sprintf('<input name="__token" type="hidden" value="%s">', $_SESSION['__token']);
+
+        $txt .= sprintf('<input name="__token" type="hidden" value="%s">', self::e($_SESSION['__token']));
 
         return $txt;
     }
 
     public static function dataError(string $classname, string $field): string
     {
-        return sprintf('<div class="%s" data-error="%s"></div>', $classname, $field);
+        return sprintf('<div class="%s" data-error="%s" role="alert"></div>', self::e($classname), self::e($field));
     }
 
     public static function dataSuccess(string $classname): string
     {
-        return sprintf('<div class="%s" data-success></div>', $classname);
+        return sprintf('<div class="%s" data-success></div>', self::e($classname));
     }
 
     public static function endForm(): string
@@ -71,12 +90,66 @@ class mgformvalidation
         return $this;
     }
 
+    public function rateLimit(int $maxRequests, int $windowSeconds = 60): self
+    {
+        $this->rateLimitMax = ($maxRequests > 0) ? $maxRequests : 0;
+        $this->rateLimitWindow = ($windowSeconds > 0) ? $windowSeconds : 60;
+        $this->rateLimitChecked = false;
+
+        return $this;
+    }
+
+    private function enforceRateLimit(): bool
+    {
+        if ($this->rateLimitChecked) {
+            return true;
+        }
+
+        $allowed = $this->checkRateLimit();
+
+        if ($allowed) {
+            $this->rateLimitChecked = true;
+        }
+
+        return $allowed;
+    }
+
+    private function checkRateLimit(): bool
+    {
+        if ($this->rateLimitMax <= 0) {
+            return true;
+        }
+
+        $now = time();
+        $bucket = $_SESSION['__mgfv_rate'] ?? [];
+
+        if (!is_array($bucket)) {
+            $bucket = [];
+        }
+
+        $bucket = array_values(array_filter(
+            $bucket,
+            fn ($timestamp): bool => is_int($timestamp) && ($now - $timestamp) <= $this->rateLimitWindow
+        ));
+
+        if (count($bucket) >= $this->rateLimitMax) {
+            $_SESSION['__mgfv_rate'] = $bucket;
+            return false;
+        }
+
+        $bucket[] = $now;
+        $_SESSION['__mgfv_rate'] = $bucket;
+
+        return true;
+    }
+
     public function validate(): bool
     {
         $this->errors = [];
 
         foreach ($this->rules as $field => $rules) {
-            $value = trim((string) ($this->data[$field] ?? ''));
+            $raw = $this->data[$field] ?? '';
+            $value = is_scalar($raw) ? trim((string) $raw) : '';
             $ruleList = explode('|', $rules);
 
             foreach ($ruleList as $rule) {
@@ -138,10 +211,33 @@ class mgformvalidation
         return $this->errors;
     }
 
-    public function check(string $field): void
+    private function verifyCsrfToken(): bool
     {
-        header('Content-Type: application/json; charset=utf-8');
+        $sToken = $this->data['__token'] ?? '';
 
+        if (!is_string($sToken) || $sToken === '') {
+            return false;
+        }
+
+        if (!isset($_SESSION['__token']) || !is_string($_SESSION['__token']) || $_SESSION['__token'] === '') {
+            return false;
+        }
+
+        if (!isset($_SESSION['__token_time']) || !is_int($_SESSION['__token_time'])) {
+            return false;
+        }
+
+        $tokenAge = time() - $_SESSION['__token_time'];
+
+        if ($tokenAge < 0 || $tokenAge > self::TOKEN_TTL) {
+            return false;
+        }
+
+        return hash_equals($_SESSION['__token'], $sToken);
+    }
+
+    private function validateSingleField(string $field): void
+    {
         $rules = [$field => $this->rules[$field] ?? ''];
 
         $validator = new self($this->data);
@@ -151,156 +247,172 @@ class mgformvalidation
             echo json_encode([
                 'field' => $field,
                 'error' => $validator->errors()[$field] ?? null
-            ], JSON_UNESCAPED_UNICODE);
-            exit;
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            die;
         }
 
         echo json_encode([
             'field' => $field,
             'error' => null
-        ], JSON_UNESCAPED_UNICODE);
-        exit;
+        ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        die;
+    }
+
+    public function check(string $field): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+
+        if (!$this->enforceRateLimit()) {
+            http_response_code(429);
+            echo json_encode([
+                'field' => $field,
+                'error' => 'Muitas requisições. Tente novamente mais tarde.'
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            die;
+        }
+
+        if (!$this->verifyCsrfToken()) {
+            http_response_code(403);
+            echo json_encode([
+                'field' => $field,
+                'error' => 'Token CSRF inválido.'
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            die;
+        }
+
+        $this->validateSingleField($field);
     }
 
     public function json(): void
     {
         header('Content-Type: application/json; charset=utf-8');
-                
-        if (isset($this->data['_mgformvalidation_field'])) {
-            $this->check($this->data['_mgformvalidation_field']);
+
+        if (!$this->enforceRateLimit()) {
+            http_response_code(429);
+            echo json_encode([
+                'errors' => ['_rate' => 'Muitas requisições. Tente novamente mais tarde.']
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            die;
         }
-        
+
+        if (!$this->verifyCsrfToken()) {
+            http_response_code(403);
+            echo json_encode([
+                'errors' => ['__token' => 'Token CSRF inválido.']
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            die;
+        }
+
+        if (array_key_exists('_mgformvalidation_field', $this->data)) {
+            $field = $this->data['_mgformvalidation_field'];
+
+            if (!is_string($field) || $field === '') {
+                http_response_code(400);
+                echo json_encode([
+                    'errors' => ['_mgformvalidation_field' => 'Campo inválido.']
+                ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                die;
+            }
+
+            $this->validateSingleField($field);
+        }
+
         if (!$this->validate()) {
             echo json_encode([
                 'errors' => $this->errors()
-            ], JSON_UNESCAPED_UNICODE);
-            exit;
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            die;
         }
     }
 
     public function success(callable $function): void
     {
-        $sToken = filter_input(INPUT_POST, '__token');
-        
-        if (isset($_SESSION['__token']) && hash_equals($_SESSION['__token'], $sToken)) {
-            session_regenerate_id(true);
-            
-            $function();
-        } else {
+        if (!$this->enforceRateLimit()) {
+            http_response_code(429);
+            header('Content-Type: application/json; charset=utf-8');
             echo json_encode([
-                'errors' => 'Não foi possível enviar os dados do formulário!'
-            ], JSON_UNESCAPED_UNICODE);
+                'errors' => ['_rate' => 'Muitas requisições. Tente novamente mais tarde.']
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            die;
         }
-        
-        exit;
+
+        if (!$this->verifyCsrfToken()) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'errors' => ['__token' => 'Não foi possível enviar os dados do formulário!']
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            die;
+        }
+
+        session_regenerate_id(true);
+
+        $_SESSION['__token'] = bin2hex(random_bytes(32));
+        $_SESSION['__token_time'] = time();
+
+        if (!headers_sent()) {
+            header('X-CSRF-Token: ' . $_SESSION['__token']);
+        }
+
+        $function();
+
+        die;
     }
-    
-    public static function jsonSuccessHTML(): void {
+
+    public static function jsonSuccessHTML(): void
+    {
         self::$bJsonSuccessHTML = true;
     }
-    
-    public static function showError():void {
+
+    /**
+     * @deprecated Mantido apenas por compatibilidade. Não expõe mais detalhes da exceção ao usuário final.
+     */
+    public static function showError(): void
+    {
         self::$bShowError = true;
     }
 
-    public static function scripts(): string
+    public static function styles(): string
     {
-        $sError = (self::$bShowError) ? ' + e' : '';
-        $sSuccess = (self::$bJsonSuccessHTML) ? 'innerHTML' : 'innerText';
-        
         return <<<HTML
-        <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            document.querySelectorAll('form[data-mgformvalidation]').forEach(function (form) {
-                const timers = {};
+        <style>
+        .mgformvalidation-error {
+            color: #ef4444;
+            font-size: 14px;
+            margin-top: 4px;
+        }
 
-                async function validateField(field) {
-                    const errorEl = form.querySelector('[data-error="' + field.name + '"]');
-                    if (!errorEl) return;
-
-                    const data = new FormData();
-                    data.append('_mgformvalidation_field', field.name);
-                    data.append(field.name, field.value);
-
-                    try {
-                        const response = await fetch(form.action || window.location.href, {
-                            method: form.method,
-                            headers: {
-                                'X-Requested-With': 'XMLHttpRequest'
-                            },
-                            body: new URLSearchParams(data)
-                        });
-
-                        const json = await response.json();
-                        errorEl.innerText = json.error || '';
-                    } catch (e) {
-                        errorEl.innerText = '';
-                    }
-                }
-
-                form.querySelectorAll('input[name], textarea[name], select[name]').forEach(function (field) {
-                    const mode = field.getAttribute('mgformvalidation-live') || 'input';
-
-                    field.addEventListener(mode, function () {
-                        clearTimeout(timers[field.name]);
-
-                        timers[field.name] = setTimeout(function () {
-                            validateField(field);
-                        }, 250);
-                    });
-
-                    field.addEventListener('blur', function () {
-                        clearTimeout(timers[field.name]);
-                        validateField(field);
-                    });
-                });
-
-                form.addEventListener('submit', async function (e) {
-                    e.preventDefault();
-
-                    form.querySelectorAll('[data-error]').forEach(function (el) {
-                        el.innerText = '';
-                    });
-
-                    const success = form.querySelector('[data-success]');
-                    if (success) success.innerText = '';
-
-                    try {
-                        const response = await fetch(form.action || window.location.href, {
-                            method: form.method,
-                            headers: {
-                                'X-Requested-With': 'XMLHttpRequest'
-                            },
-                            body: new URLSearchParams(new FormData(form))
-                        });
-
-                        const json = await response.json();
-
-                        if (json.errors) {
-                            Object.keys(json.errors).forEach(function (field) {
-                                const el = form.querySelector('[data-error="' + field + '"]');
-                                if (el) el.innerText = json.errors[field];
-                            });
-                            return;
-                        }
-
-                        if (json.success && success) {
-                            success.{$sSuccess} = json.success;
-                            form.reset();
-
-                            form.querySelectorAll('[data-error]').forEach(function (el) {
-                                el.innerText = '';
-                            });
-                        }
-                    } catch (e) {
-                        if (success) {
-                            success.innerText = 'Erro ao processar requisição.'$sError;
-                        }
-                    }
-                });
-            });
-        });
-        </script>
+        .mgformvalidation-success {
+            color: #22c55e;
+            margin-top: 15px;
+            text-align: center;
+        }
+        </style>
         HTML;
+    }
+
+    public static function scripts(string $url = ''): string
+    {
+        $config = '<script>window.MGFormValidation = '
+            . json_encode(['jsonSuccessHTML' => self::$bJsonSuccessHTML])
+            . ';</script>';
+
+        if ($url !== '') {
+            return $config . '<script src="' . self::e($url) . '"></script>';
+        }
+
+        $path = __DIR__ . '/../assets/mgformvalidation.js';
+
+        if (!is_file($path) || !is_readable($path)) {
+            throw new \RuntimeException('Não foi possível carregar o arquivo JavaScript da biblioteca (assets/mgformvalidation.js).');
+        }
+
+        $js = file_get_contents($path);
+
+        if ($js === false) {
+            throw new \RuntimeException('Não foi possível ler o arquivo JavaScript da biblioteca (assets/mgformvalidation.js).');
+        }
+
+        return $config . '<script>' . $js . '</script>';
     }
 }
