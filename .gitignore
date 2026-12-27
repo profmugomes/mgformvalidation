@@ -1,6 +1,14 @@
 # folders
 vendor/
 exemplo/
+.playwright-mcp/
+tests/
 
 # files
 composer.lock
+
+# phpunit
+.phpunit.result.cache
+.phpunit.cache/
+phpunit.xml
+coverage/

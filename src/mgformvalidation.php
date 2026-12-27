@@ -148,6 +148,7 @@ class mgformvalidation
         $this->errors = [];
 
         foreach ($this->rules as $field => $rules) {
+            $field = (string) $field;
             $raw = $this->data[$field] ?? '';
             $value = is_scalar($raw) ? trim((string) $raw) : '';
             $ruleList = explode('|', $rules);

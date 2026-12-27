@@ -21,5 +21,13 @@
         "psr-4": {
             "MGFormValidation\\": "src/"
         }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "MGFormValidation\\Tests\\": "tests/"
+        }
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^13.5"
     }
 }
