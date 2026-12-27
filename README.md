@@ -16,12 +16,12 @@ composer require profmugomes/mgformvalidation
 
 ### Manual
 
-Copie o arquivo `src/mgformvalidation.php` e o arquivo `assets/mgformvalidation.js`, mantendo a estrutura relativa de diretórios (`src/` e `assets/`), e inclua o PHP com `require`.
+Copie o arquivo `src/MGFormValidation.php` e o arquivo `assets/mgformvalidation.js`, mantendo a estrutura relativa de diretórios (`src/` e `assets/`), e inclua o PHP com `require`.
 
 ```php
-require 'src/mgformvalidation.php';
+require 'src/MGFormValidation.php';
 
-use MGFormValidation\mgformvalidation;
+use MGFormValidation\MGFormValidation;
 ```
 
 A estrutura relativa é necessária para o modo padrão de `scripts()`, que lê o arquivo `assets/mgformvalidation.js`. Alternativamente, informe a URL pública do arquivo ao método `scripts('/assets/mgformvalidation.js')`.
@@ -35,7 +35,7 @@ O exemplo abaixo demonstra como configurar a validação de um formulário, proc
 ```php
 <?php
 
-use MGFormValidation\mgformvalidation;
+use MGFormValidation\MGFormValidation;
 
 session_name('exemplo');
 session_start();
@@ -43,7 +43,7 @@ session_start();
 require(__DIR__) . '/vendor/autoload.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $mgformvalidation = new mgformvalidation();
+    $mgformvalidation = new MGFormValidation();
 
     $mgformvalidation->rules([
         'nome'  => 'required|min:3|max:100',
@@ -59,25 +59,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     });
 }
 
-echo mgformvalidation::styles();
+echo MGFormValidation::styles();
 
-echo mgformvalidation::form('post', '');
+echo MGFormValidation::form('post', '');
 
 echo '<h2>Contato</h2>';
 
 echo '<input type="text" name="nome" placeholder="Nome">';
-echo mgformvalidation::dataError('mgformvalidation-error', 'nome');
+echo MGFormValidation::dataError('mgformvalidation-error', 'nome');
 
 echo '<input type="email" name="email" placeholder="E-mail">';
-echo mgformvalidation::dataError('mgformvalidation-error', 'email');
+echo MGFormValidation::dataError('mgformvalidation-error', 'email');
 
 echo '<button type="submit">Enviar</button>';
 
-echo mgformvalidation::dataSuccess('mgformvalidation-success');
+echo MGFormValidation::dataSuccess('mgformvalidation-success');
 
-echo mgformvalidation::endForm();
+echo MGFormValidation::endForm();
 
-echo mgformvalidation::scripts();
+echo MGFormValidation::scripts();
 ```
 
 ---
@@ -96,6 +96,19 @@ As regras podem ser combinadas utilizando o caractere `|`.
 | `email` | Verifica se o conteúdo corresponde a um endereço de e-mail válido. | `email` |
 | `min` | Define a quantidade mínima de caracteres. | `min:3` |
 | `max` | Define a quantidade máxima de caracteres. | `max:100` |
+| `url` | Verifica se o conteúdo é uma URL válida com esquema `http` ou `https`. | `url` |
+| `numeric` | Verifica se o conteúdo é um número (inteiro ou decimal, inclusive notação científica). | `numeric` |
+| `integer` | Verifica se o conteúdo é um número inteiro, com sinal opcional (`+` ou `-`). | `integer` |
+| `float` | Verifica se o conteúdo é um número decimal com ponto (aceita também inteiros). | `float` |
+| `alpha` | Verifica se o conteúdo contém apenas letras (incluindo caracteres Unicode acentuados). | `alpha` |
+| `alphanumeric` | Verifica se o conteúdo contém apenas letras e dígitos (Unicode). | `alphanumeric` |
+| `digits` | Verifica se o conteúdo contém apenas dígitos. Com `digits:N`, exige exatamente `N` dígitos. | `digits` ou `digits:6` |
+| `date` | Verifica se o conteúdo é uma data válida no formato `Y-m-d`. Opcionalmente aceita outro formato: `date:formato`. | `date` ou `date:d/m/Y` |
+| `ip` | Verifica se o conteúdo é um endereço IP válido (IPv4 ou IPv6). | `ip` |
+| `in` | Verifica se o valor está entre os itens informados, separados por vírgula (comparação estrita). | `in:azul,verde,vermelho` |
+| `not_in` | Verifica se o valor não está entre os itens informados, separados por vírgula. | `not_in:admin,root` |
+| `min_value` | Verifica se o valor numérico é maior ou igual ao mínimo informado. | `min_value:18` |
+| `max_value` | Verifica se o valor numérico é menor ou igual ao máximo informado. | `max_value:120` |
 
 ### Exemplos
 
@@ -129,9 +142,48 @@ Combinando regras:
 'nome' => 'required|min:3|max:100'
 ```
 
-**Observação:** as regras `min`, `max` e `email` não geram erros quando o campo está vazio. Para exigir o preenchimento, utilize `required`.
+URL, números e documentos:
+
+```php
+'site'   => 'url',
+'idade'  => 'integer|min_value:18|max_value:120',
+'preco'  => 'numeric|min_value:0',
+'codigo' => 'digits:6',
+```
+
+Datas em formatos diferentes:
+
+```php
+'data'   => 'date',                // Y-m-d
+'dia'    => 'date:d/m/Y',          // dia/mês/ano
+'evento' => "date:'Y-m-d H:i'",    // data e hora (o parâmetro pode conter ':')
+```
+
+Listas de valores permitidos:
+
+```php
+'cor'     => 'in:azul,verde,vermelho',
+'usuario' => 'not_in:admin,root',
+```
+
+Letras e letras/números:
+
+```php
+'nome'  => 'alpha',
+'login' => 'alphanumeric',
+```
+
+**Observação:** as regras `email`, `min`, `max`, `url`, `numeric`, `integer`, `float`, `alpha`, `alphanumeric`, `digits`, `date`, `ip`, `in`, `not_in`, `min_value` e `max_value` não geram erros quando o campo está vazio. Para exigir o preenchimento, utilize `required`.
 
 **Observação:** apenas valores escalares (string, número ou booleano) são validados. Se o campo chegar como array (por exemplo, `nome[]` ou um `<select multiple>`), ele é tratado como vazio, evitando avisos do PHP e o bypass indevido das regras.
+
+**Observação:** a regra `url` aceita somente URLs com esquema `http` ou `https`.
+
+**Observação:** `min_value` e `max_value` validam campos numéricos: se o valor não for numérico, retornam `O campo deve ser um número.`. Parâmetros não numéricos são ignorados, desativando a regra. Para números inteiros, combine com `integer`.
+
+**Observação:** a regra `date` usa `Y-m-d` quando nenhum formato é informado. Formatos inválidos ou datas inexistentes (como `2024-02-30`) são rejeitados. O formato pode ser passado após `date:`, inclusive com `:` (ex.: `date:Y-m-d H:i` ou `date:'Y-m-d H:i'`).
+
+**Observação:** `digits:N` exige exatamente `N` dígitos, com `N` inteiro positivo. Sem parâmetro válido, exige apenas que o valor contenha somente dígitos.
 
 ---
 
@@ -188,7 +240,7 @@ Também é possível utilizá-la diretamente no processamento da requisição:
 
 ```php
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $mgformvalidation = new mgformvalidation();
+    $mgformvalidation = new MGFormValidation();
 
     $mgformvalidation->rules([
         'nome' => 'required|min:3'
@@ -232,7 +284,7 @@ Códigos de status possíveis:
 O método `json()` executa a validação dos campos definidos em `rules()` e retorna os erros encontrados em formato JSON.
 
 ```php
-$mgformvalidation = new mgformvalidation();
+$mgformvalidation = new MGFormValidation();
 
 $mgformvalidation->rules([
     'nome'  => 'required|min:3',
@@ -299,7 +351,7 @@ Caso contrário, é retornada uma mensagem de erro em JSON:
 A biblioteca gera automaticamente um token CSRF durante a criação do formulário.
 
 ```php
-echo mgformvalidation::form('post', '');
+echo MGFormValidation::form('post', '');
 ```
 
 O token é armazenado na sessão, juntamente com o instante de geração, e inserido no formulário como um campo oculto:
@@ -323,7 +375,7 @@ Durante o processamento, os métodos `check()`, `json()` e `success()` comparam 
 
 A comparação utiliza `hash_equals()` para evitar comparações inseguras de valores sensíveis e mitigar ataques de temporização.
 
-O token possui validade limitada pela constante pública `mgformvalidation::TOKEN_TTL` (padrão `7200` segundos, ou seja, 2 horas).
+O token possui validade limitada pela constante pública `MGFormValidation::TOKEN_TTL` (padrão `7200` segundos, ou seja, 2 horas).
 
 - Em `form()`, um novo token é gerado quando o token ainda não existe, quando o instante de geração não está registrado ou quando o token expirou.
 - Em `verifyCsrfToken()`, a requisição é rejeitada quando o token está ausente, quando o instante de geração não existe ou quando o token expirou.
@@ -373,7 +425,7 @@ A biblioteca não inicia a sessão automaticamente; essa responsabilidade é da 
 O rate limiting é opcional e desabilitado por padrão. Para habilitar, utilize o método fluente `rateLimit()`:
 
 ```php
-$mgformvalidation = new mgformvalidation();
+$mgformvalidation = new MGFormValidation();
 
 $mgformvalidation
     ->rateLimit(10, 60) // no máximo 10 requisições em 60 segundos por sessão
@@ -415,13 +467,13 @@ O método `scripts()` retorna a configuração da biblioteca e o JavaScript resp
 Modo inline (padrão): o conteúdo de `assets/mgformvalidation.js` é embutido na página.
 
 ```php
-echo mgformvalidation::scripts();
+echo MGFormValidation::scripts();
 ```
 
 Modo externo: informe a URL pública do arquivo. Nesse caso, o método inclui um script de configuração seguido de `<script src="..."></script>`.
 
 ```php
-echo mgformvalidation::scripts('/assets/mgformvalidation.js');
+echo MGFormValidation::scripts('/assets/mgformvalidation.js');
 ```
 
 Recomenda-se adicionar a chamada após o formulário HTML. O JavaScript funciona tanto quando carregado antes quanto depois do documento estar pronto.
@@ -478,7 +530,7 @@ Por padrão, em falhas de rede é exibida a mensagem `Erro ao processar requisi�
 O método estático `styles()` retorna o CSS padrão das classes `.mgformvalidation-error` e `.mgformvalidation-success` dentro de uma tag `<style>`:
 
 ```php
-echo mgformvalidation::styles();
+echo MGFormValidation::styles();
 ```
 
 O CSS é opcional; a biblioteca funciona sem ele, e os estilos podem ser personalizados na aplicação.
@@ -492,7 +544,7 @@ O CSS é opcional; a biblioteca funciona sem ele, e os estilos podem ser persona
 Cria a abertura do formulário HTML e adiciona automaticamente o token CSRF.
 
 ```php
-echo mgformvalidation::form('post', '', 'form-contato', 'form-contato');
+echo MGFormValidation::form('post', '', 'form-contato', 'form-contato');
 ```
 
 Parâmetros:
@@ -511,7 +563,7 @@ Os valores de `$method`, `$action`, `$id` e `$name` são escapados antes de sere
 Cria um elemento HTML destinado à apresentação de erros de validação.
 
 ```php
-echo mgformvalidation::dataError('mgformvalidation-error', 'nome');
+echo MGFormValidation::dataError('mgformvalidation-error', 'nome');
 ```
 
 O resultado será:
@@ -527,7 +579,7 @@ Os valores de `$classname` e `$field` são escapados antes de serem inseridos no
 Cria um elemento HTML destinado à apresentação de mensagens de sucesso.
 
 ```php
-echo mgformvalidation::dataSuccess('mgformvalidation-success');
+echo MGFormValidation::dataSuccess('mgformvalidation-success');
 ```
 
 O resultado será:
@@ -543,7 +595,7 @@ O valor de `$classname` é escapado antes de ser inserido no HTML.
 Finaliza o formulário HTML.
 
 ```php
-echo mgformvalidation::endForm();
+echo MGFormValidation::endForm();
 ```
 
 ### `scripts()`
@@ -551,8 +603,8 @@ echo mgformvalidation::endForm();
 Retorna a configuração e o JavaScript responsável pela validação AJAX. Aceita uma URL opcional para carregar o script externo.
 
 ```php
-echo mgformvalidation::scripts();
-echo mgformvalidation::scripts('/assets/mgformvalidation.js');
+echo MGFormValidation::scripts();
+echo MGFormValidation::scripts('/assets/mgformvalidation.js');
 ```
 
 Recomenda-se adicionar essa chamada após o formulário HTML.
@@ -562,7 +614,7 @@ Recomenda-se adicionar essa chamada após o formulário HTML.
 Retorna o CSS padrão da biblioteca dentro de `<style>...</style>`.
 
 ```php
-echo mgformvalidation::styles();
+echo MGFormValidation::styles();
 ```
 
 ---
@@ -574,7 +626,7 @@ echo mgformvalidation::styles();
 Método mantido apenas por compatibilidade.
 
 ```php
-mgformvalidation::showError();
+MGFormValidation::showError();
 ```
 
 **Observação:** a partir desta versão, o método não expõe mais detalhes da exceção capturada pelo JavaScript ao usuário final, por questão de segurança. A mensagem padrão de falha é exibida.
@@ -584,7 +636,7 @@ mgformvalidation::showError();
 Permite interpretar a mensagem de sucesso recebida em JSON como HTML.
 
 ```php
-mgformvalidation::jsonSuccessHTML();
+MGFormValidation::jsonSuccessHTML();
 ```
 
 Por padrão, a mensagem de sucesso é inserida utilizando `innerText`, tratando o conteúdo como texto simples.
@@ -602,7 +654,7 @@ O construtor permite receber dados de diferentes fontes.
 ### POST (padrão)
 
 ```php
-$mgformvalidation = new mgformvalidation();
+$mgformvalidation = new MGFormValidation();
 ```
 
 Por padrão, os dados são obtidos de `$_POST`.
@@ -610,13 +662,13 @@ Por padrão, os dados são obtidos de `$_POST`.
 Também é possível especificar explicitamente:
 
 ```php
-$mgformvalidation = new mgformvalidation(mgformvalidation::METHOD_POST);
+$mgformvalidation = new MGFormValidation(MGFormValidation::METHOD_POST);
 ```
 
 ### GET
 
 ```php
-$mgformvalidation = new mgformvalidation(mgformvalidation::METHOD_GET);
+$mgformvalidation = new MGFormValidation(MGFormValidation::METHOD_GET);
 ```
 
 Nesse caso, os dados são obtidos de `$_GET`.
@@ -633,7 +685,7 @@ $dados = [
     'email' => 'email@example.com'
 ];
 
-$mgformvalidation = new mgformvalidation($dados);
+$mgformvalidation = new MGFormValidation($dados);
 ```
 
 Essa opção permite utilizar a biblioteca com dados provenientes de outras fontes, desde que sejam fornecidos no formato esperado, incluindo o campo `__token`.

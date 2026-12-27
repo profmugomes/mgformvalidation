@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 namespace MGFormValidation;
 
-class mgformvalidation
+class MGFormValidation
 {
     private array $data = [];
     private array $rules = [];
@@ -22,7 +22,6 @@ class mgformvalidation
     public const METHOD_GET = 'GET';
     public const TOKEN_TTL = 7200;
 
-    private static bool $bShowError = false;
     private static bool $bJsonSuccessHTML = false;
 
     public function __construct(string|array $data = self::METHOD_POST)
@@ -167,15 +166,29 @@ class mgformvalidation
 
     private function applyRule(string $field, string $value, string $rule): void
     {
-        $parts = explode(':', $rule);
+        $parts = explode(':', $rule, 2);
         $ruleName = $parts[0] ?? null;
+        $param = $parts[1] ?? '';
 
         match ($ruleName) {
-            'required' => $this->required($field, $value),
-            'email'    => $this->email($field, $value),
-            'min'      => $this->min($field, $value, (int) ($parts[1] ?? 0)),
-            'max'      => $this->max($field, $value, (int) ($parts[1] ?? 0)),
-            default    => null
+            'required'    => $this->required($field, $value),
+            'email'       => $this->email($field, $value),
+            'min'         => $this->min($field, $value, (int) $param),
+            'max'         => $this->max($field, $value, (int) $param),
+            'url'         => $this->url($field, $value),
+            'numeric'     => $this->numeric($field, $value),
+            'integer'     => $this->integer($field, $value),
+            'float'       => $this->floatValue($field, $value),
+            'alpha'       => $this->alpha($field, $value),
+            'alphanumeric' => $this->alphanumeric($field, $value),
+            'digits'      => $this->digits($field, $value, $param),
+            'date'        => $this->date($field, $value, $param),
+            'ip'          => $this->ip($field, $value),
+            'in'          => $this->inList($field, $value, $param),
+            'not_in'      => $this->notInList($field, $value, $param),
+            'min_value'   => $this->minValue($field, $value, $param),
+            'max_value'   => $this->maxValue($field, $value, $param),
+            default       => null
         };
     }
 
@@ -204,6 +217,185 @@ class mgformvalidation
     {
         if ($value !== '' && mb_strlen($value) > $max) {
             $this->errors[$field] = 'O campo deve ter no máximo ' . $max . ' caracteres.';
+        }
+    }
+
+    private function url(string $field, string $value): void
+    {
+        if ($value === '') {
+            return;
+        }
+
+        $scheme = parse_url($value, PHP_URL_SCHEME);
+
+        if (
+            !filter_var($value, FILTER_VALIDATE_URL)
+            || !is_string($scheme)
+            || !in_array(strtolower($scheme), ['http', 'https'], true)
+        ) {
+            $this->errors[$field] = 'O campo deve ser uma URL válida.';
+        }
+    }
+
+    private function numeric(string $field, string $value): void
+    {
+        if ($value !== '' && !is_numeric($value)) {
+            $this->errors[$field] = 'O campo deve ser um número.';
+        }
+    }
+
+    private function integer(string $field, string $value): void
+    {
+        if ($value !== '' && preg_match('/^[+-]?\d+$/', $value) !== 1) {
+            $this->errors[$field] = 'O campo deve ser um número inteiro.';
+        }
+    }
+
+    private function floatValue(string $field, string $value): void
+    {
+        if ($value !== '' && preg_match('/^[+-]?\d+(?:\.\d+)?$/', $value) !== 1) {
+            $this->errors[$field] = 'O campo deve ser um número decimal.';
+        }
+    }
+
+    private function alpha(string $field, string $value): void
+    {
+        if ($value !== '' && preg_match('/^[\p{L}]+$/u', $value) !== 1) {
+            $this->errors[$field] = 'O campo deve conter apenas letras.';
+        }
+    }
+
+    private function alphanumeric(string $field, string $value): void
+    {
+        if ($value !== '' && preg_match('/^[\p{L}\p{N}]+$/u', $value) !== 1) {
+            $this->errors[$field] = 'O campo deve conter apenas letras e números.';
+        }
+    }
+
+    private function digits(string $field, string $value, string $param): void
+    {
+        if ($value === '') {
+            return;
+        }
+
+        $param = trim($param);
+
+        if ($param !== '' && preg_match('/^\d+$/', $param) === 1 && (int) $param > 0) {
+            $expected = (int) $param;
+
+            if (preg_match('/^\d+$/', $value) !== 1 || strlen($value) !== $expected) {
+                $this->errors[$field] = 'O campo deve conter exatamente ' . $expected . ' dígitos.';
+            }
+
+            return;
+        }
+
+        if (preg_match('/^\d+$/', $value) !== 1) {
+            $this->errors[$field] = 'O campo deve conter apenas dígitos.';
+        }
+    }
+
+    private function date(string $field, string $value, string $param): void
+    {
+        if ($value === '') {
+            return;
+        }
+
+        $format = trim($param);
+
+        if (strlen($format) >= 2) {
+            $first = $format[0];
+            $last = $format[strlen($format) - 1];
+
+            if (($first === "'" || $first === '"') && $first === $last) {
+                $format = substr($format, 1, -1);
+            }
+        }
+
+        if ($format === '') {
+            $format = 'Y-m-d';
+        }
+
+        $date = \DateTimeImmutable::createFromFormat('!' . $format, $value);
+        $dateErrors = \DateTimeImmutable::getLastErrors();
+
+        $valid = $date !== false
+            && ($dateErrors === false || ($dateErrors['warning_count'] === 0 && $dateErrors['error_count'] === 0))
+            && $date->format($format) === $value;
+
+        if (!$valid) {
+            $this->errors[$field] = 'O campo deve ser uma data válida.';
+        }
+    }
+
+    private function ip(string $field, string $value): void
+    {
+        if ($value !== '' && filter_var($value, FILTER_VALIDATE_IP) === false) {
+            $this->errors[$field] = 'O campo deve ser um endereço IP válido.';
+        }
+    }
+
+    private function inList(string $field, string $value, string $param): void
+    {
+        if ($value === '') {
+            return;
+        }
+
+        $items = array_map(
+            static fn (string $item): string => trim($item),
+            explode(',', $param)
+        );
+
+        if (!in_array($value, $items, true)) {
+            $this->errors[$field] = 'O campo deve ser um dos valores permitidos.';
+        }
+    }
+
+    private function notInList(string $field, string $value, string $param): void
+    {
+        if ($value === '') {
+            return;
+        }
+
+        $items = array_map(
+            static fn (string $item): string => trim($item),
+            explode(',', $param)
+        );
+
+        if (in_array($value, $items, true)) {
+            $this->errors[$field] = 'O campo contém um valor não permitido.';
+        }
+    }
+
+    private function minValue(string $field, string $value, string $param): void
+    {
+        if ($value === '' || !is_numeric($param)) {
+            return;
+        }
+
+        if (!is_numeric($value)) {
+            $this->errors[$field] = 'O campo deve ser um número.';
+            return;
+        }
+
+        if ((float) $value < (float) $param) {
+            $this->errors[$field] = 'O campo deve ser no mínimo ' . $param . '.';
+        }
+    }
+
+    private function maxValue(string $field, string $value, string $param): void
+    {
+        if ($value === '' || !is_numeric($param)) {
+            return;
+        }
+
+        if (!is_numeric($value)) {
+            $this->errors[$field] = 'O campo deve ser um número.';
+            return;
+        }
+
+        if ((float) $value > (float) $param) {
+            $this->errors[$field] = 'O campo deve ser no máximo ' . $param . '.';
         }
     }
 
@@ -370,7 +562,7 @@ class mgformvalidation
      */
     public static function showError(): void
     {
-        self::$bShowError = true;
+        // Método mantido apenas por compatibilidade (sem efeito).
     }
 
     public static function styles(): string
